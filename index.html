@@ -1,0 +1,64 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>OSRS Music: every track as MP3</title>
+<style>
+  body { margin: 0; background: #1e1b16; color: #e8dcc0; font: 15px/1.4 system-ui, sans-serif; }
+  header { padding: 20px 24px 8px; }
+  h1 { margin: 0 0 4px; color: #ff981f; font-size: 26px; }
+  .note { color: #a89c80; font-size: 13px; margin: 0 0 12px; }
+  #q { width: 100%; max-width: 420px; padding: 8px 10px; background: #2c2720; color: inherit; border: 1px solid #4a4134; border-radius: 4px; font-size: 15px; }
+  #player { position: sticky; top: 0; background: #1e1b16; padding: 8px 24px; border-bottom: 1px solid #3a3328; display: flex; gap: 12px; align-items: center; z-index: 1; }
+  #player audio { flex: 1; max-width: 600px; }
+  #now { color: #ff0; min-width: 180px; }
+  table { width: 100%; border-collapse: collapse; }
+  th, td { text-align: left; padding: 6px 24px 6px 0; border-bottom: 1px solid #2c2720; vertical-align: top; }
+  th:first-child, td:first-child { padding-left: 24px; }
+  th { color: #a89c80; font-weight: 600; font-size: 13px; position: sticky; top: 54px; background: #1e1b16; }
+  td.name button { all: unset; cursor: pointer; color: #e8dcc0; }
+  td.name button:hover, tr.playing td.name button { color: #ff981f; }
+  td.hint { color: #a89c80; font-size: 13px; }
+  a { color: #8fc1ff; }
+  .m { font-size: 11px; padding: 1px 4px; border-radius: 3px; background: #3a3328; color: #ffcf40; margin-left: 6px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>OSRS Music</h1>
+  <p class="note">Every Old School RuneScape music track, playable and downloadable as MP3. Track details from the <a href="https://oldschool.runescape.wiki/w/Music">OSRS Wiki</a>. Music &copy; Jagex Ltd; this is an unofficial fan resource.</p>
+  <input id="q" type="search" placeholder="Search tracks, areas or hints" autofocus>
+</header>
+<div id="player"><span id="now">Pick a track</span><audio id="audio" controls preload="none"></audio></div>
+<table>
+  <thead><tr><th>Track</th><th>Unlock hint</th><th>Length</th><th></th></tr></thead>
+  <tbody id="rows"></tbody>
+</table>
+<script>
+const slug = s => s.replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+const esc = s => s.replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const audio = document.getElementById('audio'), now = document.getElementById('now');
+let tracks = [];
+function render() {
+  const q = document.getElementById('q').value.trim().toLowerCase();
+  const list = q ? tracks.filter(t => (t.name + ' ' + t.hint + ' ' + t.location).toLowerCase().includes(q)) : tracks;
+  document.getElementById('rows').innerHTML = list.map(t => {
+    const src = 'mp3/' + slug(t.name) + '.mp3';
+    return `<tr data-src="${esc(src)}"><td class="name"><button data-name="${esc(t.name)}">${esc(t.name)}</button>${t.members === 'Yes' ? '<span class="m">P2P</span>' : ''}</td>
+      <td class="hint">${esc(t.hint || t.unlock)}</td><td>${esc(t.duration)}</td>
+      <td><a href="${esc(src)}" download>MP3</a></td></tr>`;
+  }).join('');
+}
+document.getElementById('rows').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const tr = b.closest('tr');
+  document.querySelectorAll('tr.playing').forEach(r => r.classList.remove('playing'));
+  tr.classList.add('playing');
+  audio.src = tr.dataset.src; audio.play(); now.textContent = b.dataset.name;
+});
+document.getElementById('q').addEventListener('input', render);
+fetch('tracks.json').then(r => r.json()).then(t => { tracks = t; render(); });
+</script>
+</body>
+</html>

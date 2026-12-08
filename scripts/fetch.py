@@ -3,12 +3,12 @@
 
   python3 scripts/fetch.py list            # write tracks.json from the wiki
   python3 scripts/fetch.py audio --limit 10  # download + convert that many tracks
-  python3 scripts/fetch.py audio           # all tracks (skips ones already done)
+  python3 scripts/fetch.py audio           # all tracks, 4 at a time (skips ones already done)
 
 Track info comes from each page's {{Infobox Music}}. Audio is the wiki's
 .ogg, converted to 192 kbps MP3 with ffmpeg and tagged.
 """
-import argparse, json, re, subprocess, sys, time, urllib.parse, urllib.request
+import argparse, concurrent.futures, json, threading, re, subprocess, sys, time, urllib.parse, urllib.request
 from pathlib import Path
 
 API = 'https://oldschool.runescape.wiki/api.php'
@@ -115,43 +115,53 @@ def slug(name):
     return re.sub(r'[^A-Za-z0-9]+', '_', name).strip('_')
 
 
-def audio(limit):
+def audio(limit, jobs=1):
     tracks = json.loads(TRACKS.read_text())
     MP3_DIR.mkdir(exist_ok=True)
     CACHE.mkdir(parents=True, exist_ok=True)
     todo = [t for t in tracks if not (MP3_DIR / (slug(t['name']) + '.mp3')).exists()]
     if limit:
         todo = todo[:limit]
-    print(f'{len(todo)} to do')
-    for n, t in enumerate(todo, 1):
+    print(f'{len(todo)} to do, {jobs} at a time')
+    done = [0]
+    lock = threading.Lock()
+
+    def one(t):
         mp3 = MP3_DIR / (slug(t['name']) + '.mp3')
         ogg = CACHE / t['file']
         try:
             if not ogg.exists():
                 url = 'https://oldschool.runescape.wiki/images/' + urllib.parse.quote(t['file'])
                 with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
-                    ogg.write_bytes(r.read())
+                    part = ogg.with_suffix('.part')
+                    part.write_bytes(r.read())
+                    part.rename(ogg)
                 time.sleep(DELAY)
+            tmp = mp3.with_suffix('.part.mp3')
+            subprocess.run([
+                'ffmpeg', '-v', 'error', '-y', '-i', str(ogg), '-map', '0:a',
+                '-codec:a', 'libmp3lame', '-b:a', '192k',
+                '-metadata', f"title={t['name']}",
+                '-metadata', f"artist={t['composer'] or 'Jagex'}",
+                '-metadata', 'album=Old School RuneScape',
+                '-metadata', f"track={t['number']}",
+                '-metadata', 'copyright=Jagex Ltd',
+                str(tmp)], check=True)
+            tmp.rename(mp3)  # only finished files get the real name
+            msg = f'{t["name"]} -> {mp3.name} ({mp3.stat().st_size // 1024} KB)'
         except Exception as e:
-            print(f'  [{n}/{len(todo)}] {t["name"]}: download failed ({e}), skipped')
-            continue
-        tmp = mp3.with_suffix('.part.mp3')
-        subprocess.run([
-            'ffmpeg', '-v', 'error', '-y', '-i', str(ogg), '-map', '0:a',
-            '-codec:a', 'libmp3lame', '-b:a', '192k',
-            '-metadata', f"title={t['name']}",
-            '-metadata', f"artist={t['composer'] or 'Jagex'}",
-            '-metadata', 'album=Old School RuneScape',
-            '-metadata', f"track={t['number']}",
-            '-metadata', 'copyright=Jagex Ltd',
-            str(tmp)], check=True)
-        tmp.rename(mp3)  # only finished files get the real name
-        print(f'  [{n}/{len(todo)}] {t["name"]} -> {mp3.name} ({mp3.stat().st_size // 1024} KB)')
+            msg = f'{t["name"]}: failed ({e}), skipped'
+        with lock:
+            done[0] += 1
+            print(f'  [{done[0]}/{len(todo)}] {msg}', flush=True)
 
+    with concurrent.futures.ThreadPoolExecutor(max_workers=jobs) as pool:
+        list(pool.map(one, todo))
 
 if __name__ == '__main__':
     ap = argparse.ArgumentParser()
     ap.add_argument('cmd', choices=['list', 'audio'])
     ap.add_argument('--limit', type=int, default=0)
+    ap.add_argument('--jobs', type=int, default=4, help='tracks to work on at once')
     a = ap.parse_args()
-    build_list() if a.cmd == 'list' else audio(a.limit)
+    build_list() if a.cmd == 'list' else audio(a.limit, a.jobs)

@@ -3752,7 +3752,7 @@
  {
   "name": "Fade Test",
   "page": "Fade Test",
-  "file": "fade_Test.ogg",
+  "file": "Fade_Test.ogg",
   "number": "",
   "members": "N/A",
   "quest": "N/A",
@@ -4517,7 +4517,7 @@
  {
   "name": "Game Intro 1",
   "page": "Game Intro 1",
-  "file": "game_Intro_1.ogg",
+  "file": "Game_Intro_1.ogg",
   "number": "",
   "members": "N/A",
   "quest": "N/A",
@@ -11342,7 +11342,7 @@
  {
   "name": "Talking Forest",
   "page": "Talking Forest",
-  "file": "talking_Forest.ogg",
+  "file": "Talking_Forest.ogg",
   "number": "147",
   "members": "Yes",
   "quest": "No",

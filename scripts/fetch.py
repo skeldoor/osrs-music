@@ -55,6 +55,11 @@ def strip_wiki(s):
     return re.sub(r'\s+', ' ', s).strip()
 
 
+def ucfirst(s):
+    # MediaWiki file names always start with a capital letter
+    return s[:1].upper() + s[1:]
+
+
 def parse_infobox(text):
     m = re.search(r'\{\{Infobox Music(.*?)\n\}\}', text, flags=re.S)
     if not m:
@@ -87,7 +92,7 @@ def build_list():
             tracks.append({
                 'name': strip_wiki(f.get('name') or p['title']),
                 'page': p['title'],
-                'file': fm.group(1).strip().replace(' ', '_'),
+                'file': ucfirst(fm.group(1).strip().replace(' ', '_')),
                 'number': strip_wiki(f.get('number', '')),
                 'members': strip_wiki(f.get('members', '')),
                 'quest': strip_wiki(f.get('quest', '')),
@@ -121,11 +126,16 @@ def audio(limit):
     for n, t in enumerate(todo, 1):
         mp3 = MP3_DIR / (slug(t['name']) + '.mp3')
         ogg = CACHE / t['file']
-        if not ogg.exists():
-            url = 'https://oldschool.runescape.wiki/images/' + urllib.parse.quote(t['file'])
-            with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
-                ogg.write_bytes(r.read())
-            time.sleep(DELAY)
+        try:
+            if not ogg.exists():
+                url = 'https://oldschool.runescape.wiki/images/' + urllib.parse.quote(t['file'])
+                with urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120) as r:
+                    ogg.write_bytes(r.read())
+                time.sleep(DELAY)
+        except Exception as e:
+            print(f'  [{n}/{len(todo)}] {t["name"]}: download failed ({e}), skipped')
+            continue
+        tmp = mp3.with_suffix('.part.mp3')
         subprocess.run([
             'ffmpeg', '-v', 'error', '-y', '-i', str(ogg), '-map', '0:a',
             '-codec:a', 'libmp3lame', '-b:a', '192k',
@@ -134,7 +144,8 @@ def audio(limit):
             '-metadata', 'album=Old School RuneScape',
             '-metadata', f"track={t['number']}",
             '-metadata', 'copyright=Jagex Ltd',
-            str(mp3)], check=True)
+            str(tmp)], check=True)
+        tmp.rename(mp3)  # only finished files get the real name
         print(f'  [{n}/{len(todo)}] {t["name"]} -> {mp3.name} ({mp3.stat().st_size // 1024} KB)')
 
 
